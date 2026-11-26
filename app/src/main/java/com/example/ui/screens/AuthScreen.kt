@@ -68,16 +68,23 @@ import com.example.ui.theme.WarmSubtext
 
 @Composable
 fun AuthScreen(
+    firebaseConfigured: Boolean = true,
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isLoading by remember { mutableStateOf(true) }
+    var isLoading by remember { mutableStateOf(firebaseConfigured) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firebaseConfigured) {
+        if (!firebaseConfigured) {
+            isLoading = false
+            errorMessage =
+                "Firebase is not configured in this APK build (missing app/google-services.json at compile time). Add app/google-services.json and rebuild to enable Google Sign-In and online multiplayer."
+            return@LaunchedEffect
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,

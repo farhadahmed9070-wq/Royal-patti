@@ -65,6 +65,7 @@ import com.example.data.repository.MultiplayerRoomRepository
 import com.example.data.repository.PlayerRepository
 import com.example.data.repository.PreferencesRepository
 import com.example.data.repository.authStateFlow
+import com.example.data.repository.ensureFirebaseInitialized
 import com.example.data.repository.signOutUser
 import com.example.game.SoundEffectsManager
 import com.example.ui.components.EntertainmentBadge
@@ -131,12 +132,26 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RoyalPattiAppRoot() {
+    val context = LocalContext.current
+    val firebaseReady = remember(context) { ensureFirebaseInitialized(context) }
+
+    if (!firebaseReady) {
+        AuthScreen(
+            firebaseConfigured = false,
+            onAuthSuccess = {}
+        )
+        return
+    }
+
     val authFlow = remember { Firebase.auth.authStateFlow() }
     val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(
+            firebaseConfigured = true,
+            onAuthSuccess = {}
+        )
     } else {
         key(user.uid) {
             AuthenticatedRoyalPattiApp(uid = user.uid)
@@ -365,7 +380,7 @@ private fun AuthenticatedRoyalPattiApp(uid: String) {
     }
 
     if (showAccountModal) {
-        val email = Firebase.auth.currentUser?.email ?: "Signed in with Google"
+        val email = runCatching { Firebase.auth.currentUser?.email }.getOrNull() ?: "Signed in with Google"
         AlertDialog(
             onDismissRequest = { showAccountModal = false },
             containerColor = MaroonCard,
