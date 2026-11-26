@@ -60,7 +60,9 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Create temporary debug keystore
+      - name: Prepare debug signing keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -69,7 +71,16 @@ jobs:
             KEYTOOL_BIN="$(command -v keytool)"
           fi
 
-          if [ ! -f "./debug.keystore" ]; then
+          KEYSTORE_SOURCE=""
+          if [ -f "./debug.keystore" ] && [ -s "./debug.keystore" ]; then
+            KEYSTORE_SOURCE="existing ./debug.keystore"
+          elif [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > ./debug.keystore
+            KEYSTORE_SOURCE="GitHub secret DEBUG_KEYSTORE_BASE64"
+          elif [ -f "./debug.keystore.base64" ] && [ -s "./debug.keystore.base64" ]; then
+            tr -d '\r\n' < ./debug.keystore.base64 | base64 --decode > ./debug.keystore
+            KEYSTORE_SOURCE="repository debug.keystore.base64"
+          else
             "$KEYTOOL_BIN" -genkeypair -v \
               -keystore ./debug.keystore \
               -storepass android \
@@ -79,13 +90,63 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 >/dev/null 2>&1
+            KEYSTORE_SOURCE="newly generated temporary keystore"
+            echo "::warning::No consistent debug keystore was found; generated a temporary keystore. Register its SHA-1 and SHA-256 in Firebase Console for Google Sign-In."
           fi
 
           if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
-            echo "::error::Temporary debug keystore ./debug.keystore could not be created."
+            echo "::error::Debug keystore ./debug.keystore could not be prepared."
             exit 1
           fi
-          echo "Temporary debug keystore is ready at ./debug.keystore"
+
+          CERT_INFO="$("$KEYTOOL_BIN" -list -v -keystore ./debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null || true)"
+          SHA1_COLON="$(printf '%s\n' "$CERT_INFO" | sed -nE 's/^[[:space:]]*SHA1:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' | head -n 1)"
+          SHA256_COLON="$(printf '%s\n' "$CERT_INFO" | sed -nE 's/^[[:space:]]*SHA256:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' | head -n 1)"
+          echo "Prepared debug keystore from: $KEYSTORE_SOURCE"
+          if [ -n "$SHA1_COLON" ]; then
+            echo "Debug signing certificate SHA-1: $SHA1_COLON"
+          fi
+          if [ -n "$SHA256_COLON" ]; then
+            echo "Debug signing certificate SHA-256: $SHA256_COLON"
+          fi
+
+      - name: Prepare and verify Firebase configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "app/google-services.json" ]; then
+            if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Populated app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON."
+            elif [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > app/google-services.json
+              echo "Populated app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON_BASE64."
+            fi
+          fi
+
+          if [ ! -f "app/google-services.json" ] || [ ! -s "app/google-services.json" ]; then
+            echo "::warning::app/google-services.json is missing. Firebase and Google Sign-In will not work in the built APK."
+            exit 0
+          fi
+
+          if ! grep -q '"com.aistudio.royalpatti.kmxqvz"' app/google-services.json; then
+            echo "::warning::app/google-services.json does not contain package com.aistudio.royalpatti.kmxqvz."
+          fi
+
+          KEYTOOL_BIN="${JAVA_HOME}/bin/keytool"
+          if [ ! -x "$KEYTOOL_BIN" ]; then
+            KEYTOOL_BIN="$(command -v keytool)"
+          fi
+          SHA1_COMPACT="$("$KEYTOOL_BIN" -list -v -keystore ./debug.keystore -alias androiddebugkey -storepass android -keypass android 2>/dev/null \
+            | sed -nE 's/^[[:space:]]*SHA1:[[:space:]]*([0-9A-Fa-f:]+).*$/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [ -n "$SHA1_COMPACT" ] && ! grep -qi "$SHA1_COMPACT" app/google-services.json; then
+            echo "::warning::Debug keystore SHA-1 ($SHA1_COMPACT) is not present in app/google-services.json. Google Sign-In will be rejected unless this fingerprint is registered in Firebase Console."
+          elif [ -n "$SHA1_COMPACT" ]; then
+            echo "Verified app/google-services.json matches package com.aistudio.royalpatti.kmxqvz and debug signing SHA-1."
+          fi
 
       - name: Build Debug APK
         shell: bash
