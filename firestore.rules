@@ -1,0 +1,448 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function validTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserDoc(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.playerCode is string && data.playerCode.size() >= 5 && data.playerCode.size() <= 16 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+             data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 30 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.xp is int && data.xp >= 0 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             data.dailySentCoins is int && data.dailySentCoins >= 0 && data.dailySentCoins <= 50000 &&
+             data.lastTransferDay is string && data.lastTransferDay.size() <= 20 &&
+             data.lastDailyClaimDay is string && data.lastDailyClaimDay.size() <= 20 &&
+             data.lastSpinDay is string && data.lastSpinDay.size() <= 20 &&
+             data.onlineStatus is string && data.onlineStatus in ['online', 'offline', 'in_game'] &&
+             data.discoverable is bool &&
+             (!('lastClaimedTransferId' in data) || (data.lastClaimedTransferId is string && data.lastClaimedTransferId.size() <= 128)) &&
+             validTimestamp(data.lastSeenAt) &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.playerCode is string && data.playerCode.size() >= 5 && data.playerCode.size() <= 16 &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 30 &&
+             data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 30 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+             data.level is int && data.level >= 1 && data.level <= 999 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             data.onlineStatus is string && data.onlineStatus in ['online', 'offline', 'in_game'] &&
+             data.discoverable is bool &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidFriendEntry(data, friendUid) {
+      return data.friendUid is string && data.friendUid == friendUid &&
+             data.friendCode is string && data.friendCode.size() >= 5 && data.friendCode.size() <= 16 &&
+             data.friendUsername is string && data.friendUsername.size() >= 2 && data.friendUsername.size() <= 30 &&
+             (!('friendAvatarUrl' in data) || (data.friendAvatarUrl is string && data.friendAvatarUrl.size() <= 500)) &&
+             data.status is string && data.status in ['accepted'] &&
+             data.requestId is string && isValidId(data.requestId) &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && isValidId(data.fromUid) &&
+             data.fromUsername is string && data.fromUsername.size() >= 2 && data.fromUsername.size() <= 30 &&
+             data.fromPlayerCode is string && data.fromPlayerCode.size() >= 5 && data.fromPlayerCode.size() <= 16 &&
+             (!('fromAvatarUrl' in data) || (data.fromAvatarUrl is string && data.fromAvatarUrl.size() <= 500)) &&
+             data.toUid is string && isValidId(data.toUid) && data.fromUid != data.toUid &&
+             data.toUsername is string && data.toUsername.size() >= 2 && data.toUsername.size() <= 30 &&
+             data.toPlayerCode is string && data.toPlayerCode.size() >= 5 && data.toPlayerCode.size() <= 16 &&
+             (!('toAvatarUrl' in data) || (data.toAvatarUrl is string && data.toAvatarUrl.size() <= 500)) &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             (data.fromUid in data.participantUids) && (data.toUid in data.participantUids) &&
+             data.status is string && data.status in ['pending', 'accepted', 'rejected'] &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidCoinTransfer(data) {
+      return data.senderId is string && isValidId(data.senderId) &&
+             data.senderUsername is string && data.senderUsername.size() >= 2 && data.senderUsername.size() <= 30 &&
+             data.senderPlayerCode is string && data.senderPlayerCode.size() >= 5 && data.senderPlayerCode.size() <= 16 &&
+             data.recipientId is string && isValidId(data.recipientId) && data.senderId != data.recipientId &&
+             data.recipientUsername is string && data.recipientUsername.size() >= 2 && data.recipientUsername.size() <= 30 &&
+             data.recipientPlayerCode is string && data.recipientPlayerCode.size() >= 5 && data.recipientPlayerCode.size() <= 16 &&
+             data.amount is int && data.amount >= 10 && data.amount <= 10000 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 100)) &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             (data.senderId in data.participantUids) && (data.recipientId in data.participantUids) &&
+             data.creditedToRecipient is bool &&
+             data.clientRequestId is string && isValidId(data.clientRequestId) &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidCoinHistory(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.entryType is string && data.entryType in ['sent', 'received', 'daily_reward', 'free_spin', 'mission', 'game_win', 'game_entry'] &&
+             data.amount is int && data.amount >= 0 && data.amount <= 100000 &&
+             data.counterpartyName is string && data.counterpartyName.size() <= 60 &&
+             data.counterpartyCode is string && data.counterpartyCode.size() <= 20 &&
+             data.details is string && data.details.size() <= 140 &&
+             validTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
+             data.notifType is string && data.notifType in ['coin_received', 'friend_request', 'friend_accepted', 'room_invite', 'system'] &&
+             (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() <= 16)) &&
+             (!('senderUid' in data) || (data.senderUid is string && isValidId(data.senderUid))) &&
+             data.readFlag is bool &&
+             validTimestamp(data.createdAt);
+    }
+
+    function isValidMission(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 160 &&
+             data.missionKey is string && data.missionKey.size() >= 1 && data.missionKey.size() <= 40 &&
+             data.progress is int && data.progress >= 0 && data.progress <= 100 &&
+             data.target is int && data.target >= 1 && data.target <= 100 &&
+             data.rewardCoins is int && data.rewardCoins >= 50 && data.rewardCoins <= 10000 &&
+             data.claimedFlag is bool &&
+             data.dayKey is string && data.dayKey.size() <= 20 &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidGameRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.hostUid is string && isValidId(data.hostUid) &&
+             data.gameMode is string && data.gameMode in ['teen_patti_classic', 'private_room', 'ace_war', 'andar_bahar_online'] &&
+             data.privateRoom is bool &&
+             data.bootAmount is int && data.bootAmount >= 50 && data.bootAmount <= 5000 &&
+             data.potAmount is int && data.potAmount >= 0 && data.potAmount <= 1000000 &&
+             data.currentStake is int && data.currentStake >= 0 && data.currentStake <= 100000 &&
+             data.status is string && data.status in ['waiting', 'playing', 'finished'] &&
+             data.roundNumber is int && data.roundNumber >= 0 &&
+             data.turnUid is string && data.turnUid.size() <= 128 &&
+             data.winnerUid is string && data.winnerUid.size() <= 128 &&
+             data.winnerSummary is string && data.winnerSummary.size() <= 160 &&
+             data.playerUids is list && data.playerUids.size() >= 1 && data.playerUids.size() <= 5 &&
+             (data.playerUids[0] is string) &&
+             data.seats is map && data.seats.keys().size() <= 5 &&
+             validTimestamp(data.createdAt) &&
+             validTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, roomId) {
+      return data.roomId is string && data.roomId == roomId &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderUsername is string && data.senderUsername.size() >= 1 && data.senderUsername.size() <= 30 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 160 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 5 &&
+             (data.memberUids[0] is string) &&
+             validTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'playerCode', 'username', 'usernameLower', 'level', 'xp', 'coins', 'gamesPlayed', 'gamesWon', 'dailySentCoins', 'lastTransferDay', 'lastDailyClaimDay', 'lastSpinDay', 'onlineStatus', 'discoverable', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'playerCode', 'username', 'usernameLower', 'avatarUrl', 'level', 'xp', 'coins', 'gamesPlayed', 'gamesWon', 'dailySentCoins', 'lastTransferDay', 'lastDailyClaimDay', 'lastSpinDay', 'onlineStatus', 'discoverable', 'lastClaimedTransferId', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+                       incoming().coins == 10000 &&
+                       incoming().level == 1 &&
+                       incoming().xp == 0 &&
+                       incoming().gamesPlayed == 0 &&
+                       incoming().gamesWon == 0 &&
+                       isValidUserDoc(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().playerCode == existing().playerCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserDoc(incoming(), userId) && (
+                         // Action 1: Profile & status update
+                         (incoming().coins == existing().coins &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'avatarUrl', 'onlineStatus', 'discoverable', 'lastSeenAt', 'updatedAt'])) ||
+                         // Action 2: Outgoing coin transfer deduction
+                         (incoming().coins < existing().coins &&
+                          existing().coins - incoming().coins >= 10 &&
+                          existing().coins - incoming().coins <= 10000 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'dailySentCoins', 'lastTransferDay', 'updatedAt'])) ||
+                         // Action 3: Settle incoming friend transfer atomically
+                         (('lastClaimedTransferId' in incoming()) &&
+                          isValidId(incoming().lastClaimedTransferId) &&
+                          get(/databases/$(database)/documents/coin_transfers/$(incoming().lastClaimedTransferId)).data.recipientId == userId &&
+                          get(/databases/$(database)/documents/coin_transfers/$(incoming().lastClaimedTransferId)).data.creditedToRecipient == false &&
+                          getAfter(/databases/$(database)/documents/coin_transfers/$(incoming().lastClaimedTransferId)).data.creditedToRecipient == true &&
+                          incoming().coins == existing().coins + get(/databases/$(database)/documents/coin_transfers/$(incoming().lastClaimedTransferId)).data.amount &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'lastClaimedTransferId', 'updatedAt'])) ||
+                         // Action 4: Daily rewards, free spin, missions, and table gameplay settlement
+                         (incoming().coins <= existing().coins + 25000 &&
+                          incoming().xp >= existing().xp &&
+                          incoming().xp <= existing().xp + 2000 &&
+                          incoming().level >= existing().level &&
+                          incoming().gamesPlayed >= existing().gamesPlayed &&
+                          incoming().gamesWon >= existing().gamesWon &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'xp', 'level', 'gamesPlayed', 'gamesWon', 'lastDailyClaimDay', 'lastSpinDay', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+
+      match /friends/{friendUid} {
+        allow get: if isValidId(userId) && isValidId(friendUid) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(friendUid) &&
+                         isSignedIn() &&
+                         incoming().keys().hasAll(['friendUid', 'friendCode', 'friendUsername', 'status', 'requestId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['friendUid', 'friendCode', 'friendUsername', 'friendAvatarUrl', 'status', 'requestId', 'createdAt', 'updatedAt']) &&
+                         isValidFriendEntry(incoming(), friendUid) &&
+                         (request.auth.uid == userId || request.auth.uid == friendUid) &&
+                         getAfter(/databases/$(database)/documents/friend_requests/$(incoming().requestId)).data.status == 'accepted' &&
+                         (userId in getAfter(/databases/$(database)/documents/friend_requests/$(incoming().requestId)).data.participantUids) &&
+                         (friendUid in getAfter(/databases/$(database)/documents/friend_requests/$(incoming().requestId)).data.participantUids);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(friendUid) &&
+                         isOwner(userId) &&
+                         isValidFriendEntry(incoming(), friendUid) &&
+                         incoming().friendUid == existing().friendUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['friendUsername', 'friendAvatarUrl', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(friendUid) && (isOwner(userId) || isOwner(friendUid));
+      }
+
+      match /coin_history/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(entryId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'entryType', 'amount', 'counterpartyName', 'counterpartyCode', 'details', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'entryType', 'amount', 'counterpartyName', 'counterpartyCode', 'details', 'createdAt']) &&
+                         isValidCoinHistory(incoming(), userId);
+
+        allow update, delete: if false;
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(notifId) &&
+                         isSignedIn() &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'notifType', 'readFlag', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'notifType', 'roomCode', 'senderUid', 'readFlag', 'createdAt']) &&
+                         isValidNotification(incoming(), userId) &&
+                         (request.auth.uid == userId || (('senderUid' in incoming()) && incoming().senderUid == request.auth.uid));
+
+        allow update: if isValidId(userId) &&
+                         isValidId(notifId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidNotification(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['readFlag']);
+
+        allow delete: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+      }
+
+      match /missions/{missionId} {
+        allow get: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(missionId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'description', 'missionKey', 'progress', 'target', 'rewardCoins', 'claimedFlag', 'dayKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'description', 'missionKey', 'progress', 'target', 'rewardCoins', 'claimedFlag', 'dayKey', 'createdAt', 'updatedAt']) &&
+                         isValidMission(incoming(), userId);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(missionId) &&
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMission(incoming(), userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'claimedFlag', 'dayKey', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+      }
+    }
+
+    match /public_profiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (existing().discoverable == true || request.auth.uid == userId);
+      allow list: if isSignedIn() && resource.data.discoverable == true;
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'playerCode', 'username', 'usernameLower', 'level', 'coins', 'gamesWon', 'onlineStatus', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'playerCode', 'username', 'usernameLower', 'avatarUrl', 'level', 'coins', 'gamesWon', 'onlineStatus', 'discoverable', 'createdAt', 'updatedAt']) &&
+                       isValidPublicProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().playerCode == existing().playerCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidPublicProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'avatarUrl', 'level', 'coins', 'gamesWon', 'onlineStatus', 'discoverable', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /friend_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isValidId(requestId) &&
+                       isSignedIn() &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['fromUid', 'fromUsername', 'fromPlayerCode', 'toUid', 'toUsername', 'toPlayerCode', 'participantUids', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'fromUsername', 'fromPlayerCode', 'fromAvatarUrl', 'toUid', 'toUsername', 'toPlayerCode', 'toAvatarUrl', 'participantUids', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFriendRequest(incoming());
+
+      allow update: if isValidId(requestId) &&
+                       isSignedIn() &&
+                       request.auth.uid == existing().toUid &&
+                       existing().status == 'pending' &&
+                       incoming().status in ['accepted', 'rejected'] &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isSignedIn() && request.auth.uid in existing().participantUids;
+    }
+
+    match /coin_transfers/{transferId} {
+      allow get: if isValidId(transferId) && isSignedIn() && request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
+
+      allow create: if isValidId(transferId) &&
+                       isSignedIn() &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().creditedToRecipient == false &&
+                       incoming().clientRequestId == transferId &&
+                       incoming().keys().hasAll(['senderId', 'senderUsername', 'senderPlayerCode', 'recipientId', 'recipientUsername', 'recipientPlayerCode', 'amount', 'participantUids', 'creditedToRecipient', 'clientRequestId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'senderUsername', 'senderPlayerCode', 'recipientId', 'recipientUsername', 'recipientPlayerCode', 'amount', 'note', 'participantUids', 'creditedToRecipient', 'clientRequestId', 'createdAt', 'updatedAt']) &&
+                       isValidCoinTransfer(incoming()) &&
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(incoming().recipientId)).data.status == 'accepted' &&
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coins >= incoming().amount &&
+                       getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coins == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coins - incoming().amount;
+
+      allow update: if isValidId(transferId) &&
+                       isSignedIn() &&
+                       request.auth.uid == existing().recipientId &&
+                       existing().creditedToRecipient == false &&
+                       incoming().creditedToRecipient == true &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().amount == existing().amount &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().clientRequestId == existing().clientRequestId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCoinTransfer(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['creditedToRecipient', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /game_rooms/{roomId} {
+      allow get: if isValidId(roomId) && isSignedIn();
+      allow list: if isSignedIn() && (resource.data.privateRoom == false || request.auth.uid in resource.data.playerUids);
+
+      allow create: if isValidId(roomId) &&
+                       isSignedIn() &&
+                       incoming().hostUid == request.auth.uid &&
+                       request.auth.uid in incoming().playerUids &&
+                       incoming().status == 'waiting' &&
+                       incoming().keys().hasAll(['roomCode', 'hostUid', 'gameMode', 'privateRoom', 'bootAmount', 'potAmount', 'currentStake', 'status', 'roundNumber', 'turnUid', 'winnerUid', 'winnerSummary', 'playerUids', 'seats', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['roomCode', 'hostUid', 'gameMode', 'privateRoom', 'bootAmount', 'potAmount', 'currentStake', 'status', 'roundNumber', 'turnUid', 'winnerUid', 'winnerSummary', 'playerUids', 'seats', 'createdAt', 'updatedAt']) &&
+                       isValidGameRoom(incoming());
+
+      allow update: if isValidId(roomId) &&
+                       isSignedIn() &&
+                       isValidGameRoom(incoming()) &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().status != 'finished' ||
+                        incoming().roundNumber > existing().roundNumber ||
+                        (incoming().playerUids.size() < existing().playerUids.size() && incoming().winnerUid == existing().winnerUid)) &&
+                       (
+                         // Action 1: New player joins waiting room
+                         (!(request.auth.uid in existing().playerUids) &&
+                          request.auth.uid in incoming().playerUids &&
+                          existing().status == 'waiting' &&
+                          existing().playerUids.size() < 5 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['playerUids', 'seats', 'updatedAt'])) ||
+                         // Action 2: Seated player updates turn / ready / leave / host round state
+                         (request.auth.uid in existing().playerUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['hostUid', 'potAmount', 'currentStake', 'status', 'roundNumber', 'turnUid', 'winnerUid', 'winnerSummary', 'playerUids', 'seats', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(roomId) && isSignedIn() && request.auth.uid == existing().hostUid;
+
+      match /chat/{messageId} {
+        allow get: if isValidId(roomId) && isValidId(messageId) && isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isValidId(roomId) &&
+                         isValidId(messageId) &&
+                         isSignedIn() &&
+                         incoming().keys().hasAll(['roomId', 'senderUid', 'senderUsername', 'text', 'memberUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'senderUid', 'senderUsername', 'text', 'memberUids', 'createdAt']) &&
+                         isValidChatMessage(incoming(), roomId) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/game_rooms/$(roomId)).data.playerUids);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

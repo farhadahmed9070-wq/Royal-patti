@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated player account, virtual coin wallet, progression, and daily reward tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "playerCode": { "type": "string", "description": "Unique searchable Player ID code" },
+        "username": { "type": "string", "description": "Display username" },
+        "usernameLower": { "type": "string", "description": "Lowercase username for search" },
+        "avatarUrl": { "type": "string", "description": "Profile photo URL or preset identifier" },
+        "level": { "type": "integer", "description": "Player level >= 1" },
+        "xp": { "type": "integer", "description": "Cumulative XP >= 0" },
+        "coins": { "type": "integer", "description": "Virtual entertainment coin balance" },
+        "gamesPlayed": { "type": "integer", "description": "Total games played" },
+        "gamesWon": { "type": "integer", "description": "Total games won" },
+        "dailySentCoins": { "type": "integer", "description": "Coins sent today towards daily limit" },
+        "lastTransferDay": { "type": "string", "description": "UTC date key of last coin transfer" },
+        "lastDailyClaimDay": { "type": "string", "description": "UTC date key of last daily login reward" },
+        "lastSpinDay": { "type": "string", "description": "UTC date key of last free spin" },
+        "onlineStatus": { "type": "string", "enum": ["online", "offline", "in_game"] },
+        "discoverable": { "type": "boolean", "description": "Whether player appears in search and ranking" },
+        "lastClaimedTransferId": { "type": "string", "description": "Last settled incoming transfer document ID" },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last heartbeat" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update" }
+      },
+      "required": [
+        "userId", "playerCode", "username", "usernameLower", "level", "xp",
+        "coins", "gamesPlayed", "gamesWon", "dailySentCoins", "lastTransferDay",
+        "lastDailyClaimDay", "lastSpinDay", "onlineStatus", "discoverable",
+        "lastSeenAt", "createdAt", "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Discoverable player card used for friend search, rankings, and online indicators.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "playerCode": { "type": "string" },
+        "username": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "level": { "type": "integer" },
+        "coins": { "type": "integer" },
+        "gamesWon": { "type": "integer" },
+        "onlineStatus": { "type": "string", "enum": ["online", "offline", "in_game"] },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "playerCode", "username", "usernameLower", "level",
+        "coins", "gamesWon", "onlineStatus", "discoverable", "createdAt", "updatedAt"
+      ]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Approved friend link stored under each user's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string" },
+        "friendCode": { "type": "string" },
+        "friendUsername": { "type": "string" },
+        "friendAvatarUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["accepted"] },
+        "requestId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "friendCode", "friendUsername", "status", "requestId", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "fromPlayerCode": { "type": "string" },
+        "fromAvatarUrl": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "toPlayerCode": { "type": "string" },
+        "toAvatarUrl": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromUsername", "fromPlayerCode", "toUid", "toUsername", "toPlayerCode", "participantUids", "status", "createdAt", "updatedAt"]
+    },
+    "CoinTransfer": {
+      "title": "CoinTransfer",
+      "description": "Audited virtual coin transfer between approved friends.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "senderPlayerCode": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "recipientUsername": { "type": "string" },
+        "recipientPlayerCode": { "type": "string" },
+        "amount": { "type": "integer" },
+        "note": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "creditedToRecipient": { "type": "boolean" },
+        "clientRequestId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderUsername", "senderPlayerCode", "recipientId", "recipientUsername", "recipientPlayerCode", "amount", "participantUids", "creditedToRecipient", "clientRequestId", "createdAt", "updatedAt"]
+    },
+    "CoinHistoryEntry": {
+      "title": "CoinHistoryEntry",
+      "description": "Immutable virtual coin ledger entry for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["sent", "received", "daily_reward", "free_spin", "mission", "game_win", "game_entry"] },
+        "amount": { "type": "integer" },
+        "counterpartyName": { "type": "string" },
+        "counterpartyCode": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "amount", "counterpartyName", "counterpartyCode", "details", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app inbox notification for friend requests, coin receipts, and room invites.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "notifType": { "type": "string", "enum": ["coin_received", "friend_request", "friend_accepted", "room_invite", "system"] },
+        "roomCode": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "notifType", "readFlag", "createdAt"]
+    },
+    "DailyMission": {
+      "title": "DailyMission",
+      "description": "Daily mission progress and claim state for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "missionKey": { "type": "string" },
+        "progress": { "type": "integer" },
+        "target": { "type": "integer" },
+        "rewardCoins": { "type": "integer" },
+        "claimedFlag": { "type": "boolean" },
+        "dayKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "description", "missionKey", "progress", "target", "rewardCoins", "claimedFlag", "dayKey", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time online multiplayer card room state.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "gameMode": { "type": "string", "enum": ["teen_patti_classic", "private_room", "ace_war", "andar_bahar_online"] },
+        "privateRoom": { "type": "boolean" },
+        "bootAmount": { "type": "integer" },
+        "potAmount": { "type": "integer" },
+        "currentStake": { "type": "integer" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "roundNumber": { "type": "integer" },
+        "turnUid": { "type": "string" },
+        "winnerUid": { "type": "string" },
+        "winnerSummary": { "type": "string" },
+        "playerUids": { "type": "array" },
+        "seats": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "hostUid", "gameMode", "privateRoom", "bootAmount", "potAmount", "currentStake", "status", "roundNumber", "turnUid", "winnerUid", "winnerSummary", "playerUids", "seats", "createdAt", "updatedAt"]
+    },
+    "RoomChatMessage": {
+      "title": "RoomChatMessage",
+      "description": "Moderated in-game chat message inside a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "text": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderUid", "senderUsername", "text", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-only user wallet and profile document."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Discoverable player card for friend search and ranking."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Accepted friends subcollection."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request workflow collection."
+    },
+    "/coin_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/CoinTransfer" },
+      "description": "Idempotent friend-to-friend virtual coin transfers."
+    },
+    "/users/{userId}/coin_history/{entryId}": {
+      "schema": { "$ref": "#/entities/CoinHistoryEntry" },
+      "description": "User virtual coin history entries."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User inbox notifications."
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/DailyMission" },
+      "description": "User daily missions."
+    },
+    "/game_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Real-time multiplayer card game rooms."
+    },
+    "/game_rooms/{roomId}/chat/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomChatMessage" },
+      "description": "Moderated room chat messages."
+    }
+  }
+}

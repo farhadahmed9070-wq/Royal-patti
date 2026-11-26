@@ -1,0 +1,6 @@
+{
+  "name": "Royal Patti",
+  "description": "Online multiplayer Teen Patti and classic card games with virtual coins, private rooms, friends, and daily rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
